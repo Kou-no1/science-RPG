@@ -147,7 +147,20 @@ async function run() {
     const local=await browser.newPage({reducedMotion:'reduce'});
     local.on('pageerror',e=>errors.push(e.message));
     local.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url());});
+    await local.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', {value: undefined, configurable: true});
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {async writeText(text) { window.copiedGameLink = text; }}, configurable: true
+      });
+    });
     await freshPlaythrough(local);
+    const gameSave = await local.evaluate(() => localStorage.getItem('rika_quest_save_v1'));
+    const share = local.getByRole('button', {name: 'リンクをコピー（リカ・クエスト）'});
+    await share.focus();
+    await share.press('Enter');
+    await local.waitForFunction(() => window.copiedGameLink !== undefined);
+    assert.equal(await local.evaluate(() => window.copiedGameLink), 'https://manabitane.jp/science-RPG/');
+    assert.equal(await local.evaluate(() => localStorage.getItem('rika_quest_save_v1')), gameSave);
     await local.close();
     console.log('PASS fresh UI playthrough: short courses, resume, mastery, boss defeat/retry and reward');
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
